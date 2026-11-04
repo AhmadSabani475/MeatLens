@@ -4,9 +4,22 @@ Dataset_Siap_Model/
 model/fitur_cache.npz
 *.zip
 
+# Notebook duplikat / versi lama
+preproPCD2 (1).ipynb
+
 # Python / Jupyter
 __pycache__/
+*.py[cod]
 .ipynb_checkpoints/
 .venv/
 venv/
+env/
 
+# Environment & IDE
+.env
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
