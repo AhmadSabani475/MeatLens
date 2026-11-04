@@ -42,11 +42,18 @@ INFO_KELAS = {
 state = {}
 
 
+def get_paket():
+    """Muat model satu kali (lazy-load), aman dipakai baik dari uvicorn langsung maupun saat di-mount ke Gradio."""
+    if "paket" not in state:
+        if not os.path.exists(MODEL_PATH):
+            raise RuntimeError(f"Model tidak ditemukan di {MODEL_PATH}. Jalankan modelingPCD.ipynb dulu.")
+        state["paket"] = joblib.load(MODEL_PATH)
+    return state["paket"]
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    if not os.path.exists(MODEL_PATH):
-        raise RuntimeError(f"Model tidak ditemukan di {MODEL_PATH}. Jalankan modelingPCD.ipynb dulu.")
-    state["paket"] = joblib.load(MODEL_PATH)
+    get_paket()
     yield
     state.clear()
 
@@ -95,7 +102,7 @@ def encode_png_base64(img_rgb: np.ndarray) -> str:
 
 @app.get("/")
 def root():
-    paket = state.get("paket", {})
+    paket = get_paket()
     return {
         "status": "ok",
         "service": "API Deteksi Kesegaran Daging (PCD)",
@@ -106,7 +113,8 @@ def root():
 
 @app.get("/health")
 def health():
-    return {"status": "healthy", "model_loaded": "paket" in state}
+    paket = get_paket()
+    return {"status": "healthy", "model_loaded": True, "model": paket.get("model_name")}
 
 
 @app.post("/predict")
@@ -123,7 +131,7 @@ async def predict_image(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-    paket = state["paket"]
+    paket = get_paket()
     label, proba, pre = prediksi(img_rgb, paket)
     info = INFO_KELAS.get(label, {"nama": label, "deskripsi": ""})
     confidence = float(proba.get(label, 1.0)) if proba else None

@@ -1,3 +1,14 @@
+---
+title: MeatLens - Deteksi Kesegaran Daging (PCD)
+emoji: 🥩
+colorFrom: red
+colorTo: green
+sdk: gradio
+sdk_version: 5.20.0
+app_file: hf_app.py
+pinned: false
+---
+
 # 🥩 MeatLens — Sistem Deteksi Kesegaran Daging Berbasis Pengolahan Citra Digital (PCD)
 
 **MeatLens** adalah sistem klasifikasi tingkat kesegaran daging (**FRESH**, **HALF-FRESH**, **SPOILED**) berbasis metode **Pengolahan Citra Digital (PCD) klasik** yang menggabungkan ekstraksi fitur warna multi-ruang (*RGB*, *HSV*, *CIE L\*a\*b\**) dan fitur tekstur (*GLCM* & *Local Binary Pattern*).
