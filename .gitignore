@@ -1,0 +1,12 @@
+# Data besar - jangan di-upload ke GitHub
+dataset/
+Dataset_Siap_Model/
+model/fitur_cache.npz
+*.zip
+
+# Python / Jupyter
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+venv/
+
