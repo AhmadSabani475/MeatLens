@@ -20,7 +20,11 @@ from PIL import Image, ImageOps
 
 from pcd_pipeline import prediksi
 
-MODEL_PATH = os.path.join(os.path.dirname(__file__), "model", "model_pcd.joblib")
+BASE_DIR = os.path.dirname(__file__)
+MODEL_CANDIDATES = [
+    os.path.join(BASE_DIR, "model", "model_pcd.joblib"),
+    os.path.join(BASE_DIR, "model_pcd.joblib"),
+]
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024     # batas ukuran file 15 MB
 MAX_UPLOAD_PIXELS = 40_000_000          # batas resolusi gambar
 
@@ -42,12 +46,20 @@ INFO_KELAS = {
 state = {}
 
 
+def cari_model_path() -> str:
+    for p in MODEL_CANDIDATES:
+        if os.path.exists(p):
+            return p
+    return MODEL_CANDIDATES[0]
+
+
 def get_paket():
     """Muat model satu kali (lazy-load), aman dipakai baik dari uvicorn langsung maupun saat di-mount ke Gradio."""
     if "paket" not in state:
-        if not os.path.exists(MODEL_PATH):
-            raise RuntimeError(f"Model tidak ditemukan di {MODEL_PATH}. Jalankan modelingPCD.ipynb dulu.")
-        state["paket"] = joblib.load(MODEL_PATH)
+        model_path = cari_model_path()
+        if not os.path.exists(model_path):
+            raise RuntimeError(f"Model tidak ditemukan di {MODEL_CANDIDATES}. Pastikan model_pcd.joblib sudah di-upload.")
+        state["paket"] = joblib.load(model_path)
     return state["paket"]
 
 

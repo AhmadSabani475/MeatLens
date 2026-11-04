@@ -1,19 +1,25 @@
-"""Entrypoint Hugging Face Spaces (SDK Gradio) + REST API Mobile (FastAPI).
-
-File ini otomatis:
-1. Menjalankan UI Web Gradio di halaman utama Space (/).
-2. Menjalankan endpoint FastAPI (`POST /predict`, `GET /health`, `GET /docs`) di server yang sama
-   agar aplikasi Mobile (Flutter/Android/React Native) bisa langsung menembak API gratis di Hugging Face!
-"""
+"""Entrypoint Hugging Face Spaces (SDK Gradio / ZeroGPU) + REST API Mobile (FastAPI)."""
+import time
 import gradio as gr
 import numpy as np
+from fastapi import APIRouter
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import JSONResponse
 from PIL import Image
 
-from api import INFO_KELAS, app as fastapi_app, get_paket
+try:
+    import spaces
+    gpu_decorator = spaces.GPU
+except ImportError:
+    def gpu_decorator(fn):
+        return fn
+
+from api import INFO_KELAS, app as fastapi_app, get_paket, health, predict_image, root
 from pcd_pipeline import prediksi
 
 
-def prediksi_gradio(img_pil: Image.Image):
+@gpu_decorator
+def prediksi_gradio(img_pil):
     if img_pil is None:
         return "Silakan upload gambar terlebih dahulu.", {}, None
     img_rgb = np.array(img_pil.convert("RGB"))
@@ -24,13 +30,36 @@ def prediksi_gradio(img_pil: Image.Image):
     return ringkasan, proba, pre
 
 
+# Buat router khusus untuk REST API Mobile kita
+mobile_router = APIRouter()
+mobile_router.add_api_route("/health", health, methods=["GET"], tags=["MeatLens API"])
+mobile_router.add_api_route("/api/health", health, methods=["GET"], tags=["MeatLens API"])
+mobile_router.add_api_route("/predict", predict_image, methods=["POST"], tags=["MeatLens API"])
+mobile_router.add_api_route("/api/predict", predict_image, methods=["POST"], tags=["MeatLens API"])
+mobile_router.add_api_route("/api", root, methods=["GET"], tags=["MeatLens API"])
+
+
+@mobile_router.get("/meatlens-openapi.json", include_in_schema=False)
+def custom_openapi():
+    return JSONResponse(fastapi_app.openapi())
+
+
+@mobile_router.get("/docs", include_in_schema=False)
+@mobile_router.get("/api/docs", include_in_schema=False)
+def custom_swagger_ui():
+    return get_swagger_ui_html(
+        openapi_url="/meatlens-openapi.json",
+        title="MeatLens REST API - Swagger UI",
+    )
+
+
 with gr.Blocks(title="MeatLens — Deteksi Kesegaran Daging (PCD)") as demo:
     gr.Markdown(
         "# 🥩 MeatLens — Deteksi Kesegaran Daging (PCD)\n"
         "Upload foto daging untuk melihat hasil klasifikasi (**FRESH**, **HALF-FRESH**, **SPOILED**) "
         "beserta citra setelah *preprocessing* (Gaussian Blur + CLAHE $L^*a^*b^*$ + Letterbox $224\\times224$).\n\n"
         "📱 **Untuk Aplikasi Mobile (REST API):**\n"
-        "- Endpoint Prediksi: `POST /predict` (`multipart/form-data`, field `file`)\n"
+        "- Endpoint Prediksi: `POST /predict` atau `POST /api/predict` (`multipart/form-data`, field `file`)\n"
         "- Dokumentasi Swagger UI: [Buka `/docs`](/docs) | Health Check: [Buka `/health`](/health)"
     )
 
@@ -43,17 +72,20 @@ with gr.Blocks(title="MeatLens — Deteksi Kesegaran Daging (PCD)") as demo:
             out_label = gr.Label(num_top_classes=3, label="Probabilitas Kelas")
             out_pre = gr.Image(label="Hasil Preprocessing (224×224)")
 
-    btn.click(fn=prediksi_gradio, inputs=inp, outputs=[out_md, out_label, out_pre])
-
-
-# Tempelkan route FastAPI (/predict, /health, /docs) langsung ke server internal Gradio
-for route in fastapi_app.routes:
-    if getattr(route, "path", None) in ("/predict", "/health"):
-        demo.app.routes.insert(0, route)
-
-# Mount juga di /api sebagai alternatif (mis. /api/predict dan /api/docs)
-demo.app.mount("/api", fastapi_app)
+    btn.click(fn=prediksi_gradio, inputs=inp, outputs=[out_md, out_label, out_pre], api_name=False)
 
 if __name__ == "__main__":
-    demo.launch(server_name="0.0.0.0", server_port=7860)
+    app, _, _ = demo.launch(
+        server_name="0.0.0.0",
+        server_port=7860,
+        ssr_mode=False,
+        show_api=False,
+        prevent_thread_lock=True,
+    )
 
+    # PENTING: Sisipkan rute API kita di indeks 0 (PALING DEPAN) sebelum catch-all route `/{path:path}` milik Gradio!
+    for route in reversed(mobile_router.routes):
+        app.router.routes.insert(0, route)
+
+    while True:
+        time.sleep(3600)
